@@ -5,6 +5,10 @@ import 'package:get/get.dart';
 import 'package:google_mlkit_object_detection/google_mlkit_object_detection.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
+import '../../url_collections/uri_collection.dart';
+import '../../user_authentication/login/login_service/login_controller.dart';
 
 class ScanController extends GetxController {
   late CameraController cameraController;
@@ -14,6 +18,13 @@ class ScanController extends GetxController {
   var isCameraReady = false.obs;
   var isCameraInitialized = false.obs;
   var detectedObjects = <DetectedObject>[].obs; // To store detected objects
+  
+  var wasteRatios = <String, double>{
+    'plastic': 0.0,
+    'paper': 0.0,
+    'food': 0.0,
+    'electronic': 0.0,
+  }.obs;
 
   final _isDetecting = false.obs; // Custom flag for processing state
 
@@ -94,6 +105,7 @@ class ScanController extends GetxController {
                       inputImage,
                     );
                     detectedObjects.value = objects;
+                    calculateRatios();
                   } catch (e) {
                     print("ML Kit processing error: $e");
                   }
@@ -247,6 +259,82 @@ class ScanController extends GetxController {
     } catch (e) {
       print("Error converting CameraImage to InputImage: $e");
       return null;
+    }
+  }
+
+  void calculateRatios() {
+    if (detectedObjects.isEmpty) {
+      wasteRatios.updateAll((key, value) => 0.0);
+      return;
+    }
+
+    Map<String, int> counts = {
+      'plastic': 0,
+      'paper': 0,
+      'food': 0,
+      'electronic': 0,
+    };
+
+    int totalMatch = 0;
+
+    for (var object in detectedObjects) {
+      for (var label in object.labels) {
+        String text = label.text.toLowerCase();
+        if (text.contains('plastic') || text.contains('bottle') || text.contains('container')) {
+          counts['plastic'] = counts['plastic']! + 1;
+          totalMatch++;
+        } else if (text.contains('paper') || text.contains('cardboard')) {
+          counts['paper'] = counts['paper']! + 1;
+          totalMatch++;
+        } else if (text.contains('food') || text.contains('fruit') || text.contains('vegetable') || text.contains('organic')) {
+          counts['food'] = counts['food']! + 1;
+          totalMatch++;
+        } else if (text.contains('electronic') || text.contains('battery') || text.contains('phone') || text.contains('computer')) {
+          counts['electronic'] = counts['electronic']! + 1;
+          totalMatch++;
+        }
+      }
+    }
+
+    if (totalMatch > 0) {
+      wasteRatios['plastic'] = counts['plastic']! / totalMatch;
+      wasteRatios['paper'] = counts['paper']! / totalMatch;
+      wasteRatios['food'] = counts['food']! / totalMatch;
+      wasteRatios['electronic'] = counts['electronic']! / totalMatch;
+    } else {
+      wasteRatios.updateAll((key, value) => 0.0);
+    }
+  }
+
+  Future<void> storeWasteRatios() async {
+    final loginController = Get.find<LoginController>();
+    final employeeId = loginController.employeeId.value;
+
+    if (employeeId.isEmpty) {
+      Get.snackbar("Error", "Employee ID not found. Please log in again.");
+      return;
+    }
+
+    try {
+      final response = await http.post(
+        Uri.parse(storeWasteRatioUrl),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'employee_id': employeeId,
+          'plastic': wasteRatios['plastic'],
+          'paper': wasteRatios['paper'],
+          'food': wasteRatios['food'],
+          'electronic': wasteRatios['electronic'],
+        }),
+      );
+
+      if (response.statusCode == 201) {
+        Get.snackbar("Success", "Waste ratios stored successfully.");
+      } else {
+        Get.snackbar("Error", "Failed to store ratios: ${response.body}");
+      }
+    } catch (e) {
+      Get.snackbar("Error", "An unexpected error occurred: $e");
     }
   }
 }

@@ -71,16 +71,15 @@ class ObjectDetectionScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 5),
-                    if (scanController.detectedObjects.value.isEmpty)
+                    if (scanController.detectedObjects.isEmpty)
                       const Text(
                         'No objects detected yet.',
                         style: TextStyle(color: Colors.white70),
                       )
-                    else
-                      ...scanController.detectedObjects.value.map((object) {
+                    else ...[
+                      ...scanController.detectedObjects.map((object) {
                         final labels = object.labels;
                         if (labels.isNotEmpty) {
-                          // Display all labels for the detected object
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: labels.map((label) {
@@ -91,8 +90,34 @@ class ObjectDetectionScreen extends StatelessWidget {
                             }).toList(),
                           );
                         }
-                        return const SizedBox.shrink(); // If no labels
+                        return const SizedBox.shrink();
                       }),
+                      const Divider(color: Colors.white24),
+                      const Text(
+                        'Category Ratios:',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      ...scanController.wasteRatios.entries.map((entry) {
+                        return Text(
+                          '${entry.key.capitalizeFirst}: ${(entry.value * 100).toStringAsFixed(1)}%',
+                          style: const TextStyle(color: Colors.white70),
+                        );
+                      }),
+                      const SizedBox(height: 10),
+                      Center(
+                        child: ElevatedButton(
+                          onPressed: () => scanController.storeWasteRatios(),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.green,
+                            foregroundColor: Colors.white,
+                          ),
+                          child: const Text('Store Ratios'),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
